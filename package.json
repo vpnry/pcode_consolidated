@@ -1,0 +1,143 @@
+{
+  "name": "pcode-consolidated",
+  "displayName": "Consolidated Code Report",
+  "description": "Right-click a folder to gather all source code files into pCode_Consolidated.md, each preceded by a // filename.ext comment — ready for AI analysis.",
+  "version": "1.0.0",
+  "publisher": "pcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "consolidated",
+    "code report",
+    "AI",
+    "code gather",
+    "context"
+  ],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "pcode-consolidated.generate",
+        "title": "Consolidated Code Report: Generate pCode_Consolidated.md"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "pcode-consolidated.generate",
+          "group": "2_pcode",
+          "when": "explorerResourceIsFolder"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Consolidated Code Report",
+      "properties": {
+        "pcode-consolidated.extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".js", ".mjs", ".cjs", ".jsx",
+            ".ts", ".mts", ".cts", ".tsx",
+            ".py", ".rb", ".php", ".java", ".kt", ".kts", ".scala", ".groovy",
+            ".go", ".rs", ".c", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".hxx",
+            ".cs", ".fs", ".fsx",
+            ".swift",
+            ".r", ".rmd",
+            ".pl", ".pm",
+            ".lua",
+            ".dart",
+            ".ex", ".exs",
+            ".clj", ".cljs", ".edn",
+            ".svelte", ".vue",
+            ".html", ".htm", ".xhtml",
+            ".css", ".scss", ".sass", ".less", ".styl",
+            ".sql",
+            ".sh", ".bash", ".zsh", ".fish",
+            ".yaml", ".yml",
+            ".toml",
+            ".xml", ".svg",
+            ".json", ".jsonc", ".json5",
+            ".md", ".mdx",
+            ".txt",
+            ".env",
+            ".gradle", ".sbt",
+            ".dockerfile"
+          ],
+          "description": "File extensions to include in the consolidated report."
+        },
+        "pcode-consolidated.includeNamedFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "Makefile",
+            "Dockerfile",
+            ".gitignore",
+            ".gitattributes",
+            ".editorconfig"
+          ],
+          "description": "Exact filenames (no extension needed) to include in the report."
+        },
+        "pcode-consolidated.excludeDirectories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules",
+            ".git",
+            ".svn",
+            ".hg",
+            "dist",
+            "build",
+            ".next",
+            ".nuxt",
+            "out",
+            "target",
+            "__pycache__",
+            ".pyc",
+            ".venv",
+            "venv",
+            ".tox",
+            "coverage",
+            ".nyc_output",
+            ".cache",
+            "tmp",
+            "temp",
+            "logs",
+            ".vscode",
+            ".vscode-test"
+          ],
+          "description": "Directory names to exclude from the scan."
+        },
+        "pcode-consolidated.maxFileSizeKb": {
+          "type": "number",
+          "default": 1024,
+          "description": "Maximum file size in KB to include. Files larger than this are skipped."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "lint": "echo 'No linter configured yet'",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "echo 'Ready'"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vpnry/pcode-consolidated"
+  }
+}

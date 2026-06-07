@@ -1,0 +1,209 @@
+const vscode = require('vscode');
+const fs = require('fs').promises;
+const path = require('path');
+
+/**
+ * Activates the extension.
+ */
+function activate(context) {
+  console.log('[pcode-consolidated] Activating...');
+
+  const disposable = vscode.commands.registerCommand(
+    'pcode-consolidated.generate',
+    async (uri) => {
+      try {
+        // If triggered via command palette with no folder, prompt the user
+        if (!uri) {
+          const folders = vscode.workspace.workspaceFolders;
+          if (!folders || folders.length === 0) {
+            vscode.window.showErrorMessage(
+              'Consolidated Code Report: No folder selected. Right-click a folder in the Explorer, or open a workspace.'
+            );
+            return;
+          }
+          // Ask which workspace folder to use
+          const picks = folders.map((f) => ({
+            label: f.name,
+            description: f.uri.fsPath,
+            uri: f.uri,
+          }));
+          const picked = await vscode.window.showQuickPick(picks, {
+            placeHolder: 'Select a folder to generate the report from',
+          });
+          if (!picked) return;
+          uri = picked.uri;
+        }
+
+        const folderPath = uri.fsPath;
+        const outputPath = path.join(folderPath, 'pCode_Consolidated.md');
+
+        // Show progress notification
+        await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: 'Generating Consolidated Code Report...',
+            cancellable: true,
+          },
+          async (progress, token) => {
+            progress.report({ message: 'Scanning files...' });
+
+            const config = vscode.workspace.getConfiguration('pcode-consolidated');
+            const sourceExts = config.get('extensions', []);
+            const namedFiles = config.get('includeNamedFiles', []);
+            const excludeDirs = config.get('excludeDirectories', []);
+            const maxSizeKb = config.get('maxFileSizeKb', 1024);
+            const maxSizeBytes = maxSizeKb * 1024;
+
+            // Collect all matching files
+            const allFiles = [];
+            await collectFiles(folderPath, sourceExts, namedFiles, excludeDirs, maxSizeBytes, allFiles, folderPath, token);
+
+            if (token.isCancellationRequested) {
+              return;
+            }
+
+            if (allFiles.length === 0) {
+              vscode.window.showWarningMessage(
+                'No source code files found in the selected folder.'
+              );
+              return;
+            }
+
+            progress.report({ message: `Writing ${allFiles.length} files...` });
+
+            // Build the consolidated Markdown content
+            const lines = [];
+            lines.push('# Consolidated Code Report');
+            lines.push('');
+            lines.push(
+              `Generated from: \`${path.basename(folderPath)}\``
+            );
+            lines.push(`Date: ${new Date().toISOString()}`);
+            lines.push(`Total files: ${allFiles.length}`);
+            lines.push('');
+            lines.push('---');
+            lines.push('');
+
+            for (let i = 0; i < allFiles.length; i++) {
+              if (token.isCancellationRequested) return;
+
+              const file = allFiles[i];
+              const relativePath = path.relative(folderPath, file);
+
+              lines.push(`// ${relativePath}`);
+              lines.push('');
+
+              try {
+                const content = await fs.readFile(file, 'utf-8');
+                lines.push(content);
+                lines.push('');
+                lines.push('---');
+                lines.push('');
+              } catch (err) {
+                lines.push(`[Error reading file: ${err.message}]`);
+                lines.push('');
+                lines.push('---');
+                lines.push('');
+              }
+
+              // Update progress every 10 files
+              if ((i + 1) % 10 === 0 || i === allFiles.length - 1) {
+                progress.report({
+                  message: `Processing ${i + 1}/${allFiles.length}...`,
+                });
+              }
+            }
+
+            if (token.isCancellationRequested) return;
+
+            await fs.writeFile(outputPath, lines.join('\n'), 'utf-8');
+
+            // Reveal and open the file
+            const doc = await vscode.workspace.openTextDocument(outputPath);
+            await vscode.window.showTextDocument(doc);
+
+            vscode.window.showInformationMessage(
+              `Consolidated Code Report generated: ${allFiles.length} files → pCode_Consolidated.md`
+            );
+          }
+        );
+      } catch (err) {
+        vscode.window.showErrorMessage(
+          `Consolidated Code Report error: ${err.message}`
+        );
+      }
+    }
+  );
+
+  context.subscriptions.push(disposable);
+}
+
+/**
+ * Recursively collect files matching source code extensions or named files,
+ * while skipping excluded directories and oversized files.
+ */
+async function collectFiles(
+  dirPath,
+  sourceExts,
+  namedFiles,
+  excludeDirs,
+  maxSizeBytes,
+  result,
+  rootPath,
+  token
+) {
+  let entries;
+  try {
+    entries = await fs.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    // Permission denied or similar — skip silently
+    return;
+  }
+
+  // Normalise exclude dirs to lowercase for case-insensitive comparison
+  const excludeLower = excludeDirs.map((d) => d.toLowerCase());
+
+  for (const entry of entries) {
+    if (token.isCancellationRequested) return;
+
+    const fullPath = path.join(dirPath, entry.name);
+
+    if (entry.isDirectory()) {
+      const dirNameLower = entry.name.toLowerCase();
+
+      // Skip excluded / common binary / artifact directories
+      if (excludeLower.includes(dirNameLower)) continue;
+
+      await collectFiles(
+        fullPath,
+        sourceExts,
+        namedFiles,
+        excludeDirs,
+        maxSizeBytes,
+        result,
+        rootPath,
+        token
+      );
+    } else if (entry.isFile()) {
+      // Check size
+      try {
+        const stat = await fs.stat(fullPath);
+        if (stat.size > maxSizeBytes) continue;
+      } catch {
+        continue;
+      }
+
+      const ext = path.extname(entry.name).toLowerCase();
+      const baseName = entry.name;
+
+      // Match by extension or exact filename
+      if (sourceExts.includes(ext) || namedFiles.includes(baseName)) {
+        result.push(fullPath);
+      }
+    }
+  }
+}
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };
