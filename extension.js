@@ -53,7 +53,9 @@ function activate(context) {
         // Load .gitignore from the root folder
         const gitignoreFilter = loadGitignore(folderPath);
 
-        // Show progress notification
+        // Show progress notification for scanning
+        let scanCancelled = false;
+        const allFiles = [];
         await vscode.window.withProgress(
           {
             location: vscode.ProgressLocation.Notification,
@@ -71,10 +73,10 @@ function activate(context) {
             const maxSizeBytes = maxSizeKb * 1024;
 
             // Collect all matching files
-            const allFiles = [];
             await collectFiles(folderPath, sourceExts, namedFiles, excludeDirs, maxSizeBytes, allFiles, folderPath, token, gitignoreFilter);
 
             if (token.isCancellationRequested) {
+              scanCancelled = true;
               return;
             }
 
@@ -82,10 +84,35 @@ function activate(context) {
               vscode.window.showWarningMessage(
                 'No source code files found in the selected folder.'
               );
+              scanCancelled = true;
               return;
             }
+          }
+        );
 
-            progress.report({ message: `Writing ${allFiles.length} files...` });
+        if (scanCancelled) return;
+
+        // Allow user to uncheck files/folders they don't want
+        const selectedFiles = await showFilePicker(allFiles, folderPath);
+        if (!selectedFiles) {
+          return; // User cancelled
+        }
+        if (selectedFiles.length === 0) {
+          vscode.window.showWarningMessage(
+            'No files selected. Report generation cancelled.'
+          );
+          return;
+        }
+
+        // Write the report with the selected files
+        await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: 'Writing Consolidated Code Report...',
+            cancellable: true,
+          },
+          async (progress, token) => {
+            progress.report({ message: `Writing ${selectedFiles.length} files...` });
 
             // Build the consolidated Markdown content
             const lines = [];
@@ -95,15 +122,15 @@ function activate(context) {
               `Generated from: \`${path.basename(folderPath)}\``
             );
             lines.push(`Date: ${new Date().toISOString()}`);
-            lines.push(`Total files: ${allFiles.length}`);
+            lines.push(`Total files: ${selectedFiles.length}`);
             lines.push('');
             lines.push('---');
             lines.push('');
 
-            for (let i = 0; i < allFiles.length; i++) {
+            for (let i = 0; i < selectedFiles.length; i++) {
               if (token.isCancellationRequested) return;
 
-              const file = allFiles[i];
+              const file = selectedFiles[i];
               const relativePath = path.relative(folderPath, file);
 
               lines.push(`# // ${relativePath}`);
@@ -123,9 +150,9 @@ function activate(context) {
               }
 
               // Update progress every 10 files
-              if ((i + 1) % 10 === 0 || i === allFiles.length - 1) {
+              if ((i + 1) % 10 === 0 || i === selectedFiles.length - 1) {
                 progress.report({
-                  message: `Processing ${i + 1}/${allFiles.length}...`,
+                  message: `Processing ${i + 1}/${selectedFiles.length}...`,
                 });
               }
             }
@@ -139,7 +166,7 @@ function activate(context) {
             await vscode.window.showTextDocument(doc);
 
             vscode.window.showInformationMessage(
-              `Consolidated Code Report generated: ${allFiles.length} files → pCode_Consolidated.md`
+              `Consolidated Code Report generated: ${selectedFiles.length} files → pCode_Consolidated.md`
             );
           }
         );
@@ -152,6 +179,81 @@ function activate(context) {
   );
 
   context.subscriptions.push(disposable);
+}
+
+/**
+ * Show a QuickPick dialog listing all collected files grouped by directory.
+ * All files are pre-checked. The user can uncheck individual files.
+ * Returns the array of selected file paths, or null if cancelled.
+ */
+async function showFilePicker(allFiles, folderPath) {
+  // Group files by their parent directory
+  const groups = new Map();
+  for (const file of allFiles) {
+    const relPath = path.relative(folderPath, file);
+    const dir = path.dirname(relPath);
+    if (!groups.has(dir)) {
+      groups.set(dir, []);
+    }
+    groups.get(dir).push(file);
+  }
+
+  // Build QuickPick items with separators between directories
+  const fileItemToPath = new Map();
+  const items = [];
+  for (const [dir, files] of groups) {
+    if (dir !== '.') {
+      items.push({
+        label: dir,
+        kind: vscode.QuickPickItemKind.Separator,
+      });
+    }
+    for (const file of files) {
+      const relPath = path.relative(folderPath, file);
+      const item = {
+        label: `$(file) ${path.basename(file)}`,
+        description: relPath,
+        kind: vscode.QuickPickItemKind.Default,
+      };
+      items.push(item);
+      fileItemToPath.set(item, file);
+    }
+  }
+
+  // All non-separator items pre-selected
+  const allSelected = items.filter((i) => i.kind !== vscode.QuickPickItemKind.Separator);
+
+  return new Promise((resolve) => {
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.canSelectMany = true;
+    quickPick.title = 'Select files to include in the report';
+    quickPick.placeholder = 'Uncheck files or folders to exclude them from the report';
+    quickPick.ignoreFocusOut = true;
+    quickPick.matchOnDescription = true;
+    quickPick.items = items;
+    quickPick.selectedItems = allSelected;
+
+    // Show file count as step text
+    quickPick.onDidChangeSelection((selected) => {
+      const fileCount = selected.filter((i) => fileItemToPath.has(i)).length;
+      quickPick.title = `Select files to include (${fileCount} of ${allFiles.length} selected)`;
+    });
+
+    quickPick.onDidAccept(() => {
+      const selected = quickPick.selectedItems
+        .filter((i) => fileItemToPath.has(i))
+        .map((i) => fileItemToPath.get(i));
+      resolve(selected);
+      quickPick.dispose();
+    });
+
+    quickPick.onDidHide(() => {
+      resolve(null);
+      quickPick.dispose();
+    });
+
+    quickPick.show();
+  });
 }
 
 /**
@@ -223,6 +325,9 @@ async function collectFiles(
       } catch {
         continue;
       }
+
+      // Never include the consolidated report output file itself
+      if (entry.name === 'pCode_Consolidated.md') continue;
 
       const ext = path.extname(entry.name).toLowerCase();
       const baseName = entry.name;
