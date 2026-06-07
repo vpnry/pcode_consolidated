@@ -1,10 +1,23 @@
 const vscode = require('vscode');
 const fs = require('fs').promises;
 const path = require('path');
+const ignore = require('ignore');
 
 /**
- * Activates the extension.
+ * Load .gitignore from a directory and return an ignore instance.
+ * Returns null if no .gitignore exists.
  */
+function loadGitignore(dirPath) {
+  const gitignorePath = path.join(dirPath, '.gitignore');
+  try {
+    const content = fs.readFileSync(gitignorePath, 'utf-8');
+    const ig = ignore().add(content);
+    return ig;
+  } catch {
+    return null;
+  }
+}
+
 function activate(context) {
   console.log('[pcode-consolidated] Activating...');
 
@@ -37,6 +50,9 @@ function activate(context) {
         const folderPath = uri.fsPath;
         const outputPath = path.join(folderPath, 'pCode_Consolidated.md');
 
+        // Load .gitignore from the root folder
+        const gitignoreFilter = loadGitignore(folderPath);
+
         // Show progress notification
         await vscode.window.withProgress(
           {
@@ -56,7 +72,7 @@ function activate(context) {
 
             // Collect all matching files
             const allFiles = [];
-            await collectFiles(folderPath, sourceExts, namedFiles, excludeDirs, maxSizeBytes, allFiles, folderPath, token);
+            await collectFiles(folderPath, sourceExts, namedFiles, excludeDirs, maxSizeBytes, allFiles, folderPath, token, gitignoreFilter);
 
             if (token.isCancellationRequested) {
               return;
@@ -90,7 +106,7 @@ function activate(context) {
               const file = allFiles[i];
               const relativePath = path.relative(folderPath, file);
 
-              lines.push(`// ${relativePath}`);
+              lines.push(`# // ${relativePath}`);
               lines.push('');
 
               try {
@@ -140,7 +156,11 @@ function activate(context) {
 
 /**
  * Recursively collect files matching source code extensions or named files,
- * while skipping excluded directories and oversized files.
+ * while skipping:
+ * - directories starting with "." (dot)
+ * - excluded directories (user-configured)
+ * - files/directories matching .gitignore patterns
+ * - oversized files
  */
 async function collectFiles(
   dirPath,
@@ -150,7 +170,8 @@ async function collectFiles(
   maxSizeBytes,
   result,
   rootPath,
-  token
+  token,
+  gitignoreFilter
 ) {
   let entries;
   try {
@@ -167,8 +188,17 @@ async function collectFiles(
     if (token.isCancellationRequested) return;
 
     const fullPath = path.join(dirPath, entry.name);
+    const relativePath = path.relative(rootPath, fullPath);
+
+    // Check if the entry matches .gitignore patterns
+    if (gitignoreFilter && gitignoreFilter.ignores(relativePath)) {
+      continue;
+    }
 
     if (entry.isDirectory()) {
+      // Skip any directory whose name starts with "." (dot)
+      if (entry.name.startsWith('.')) continue;
+
       const dirNameLower = entry.name.toLowerCase();
 
       // Skip excluded / common binary / artifact directories
@@ -182,7 +212,8 @@ async function collectFiles(
         maxSizeBytes,
         result,
         rootPath,
-        token
+        token,
+        gitignoreFilter
       );
     } else if (entry.isFile()) {
       // Check size

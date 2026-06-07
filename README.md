@@ -1,6 +1,6 @@
 # Consolidated Code Report
 
-A VS Code extension that generates a consolidated Markdown report of all source code files in a folder — each file preceded by a `// filename.ext` comment header so you can feed the entire report to an AI for analysis.
+A VS Code extension that generates a consolidated Markdown report of all source code files in a folder — each file preceded by a `# // filename.ext` comment header so you can feed the entire report to an AI for analysis.
 
 ---
 
