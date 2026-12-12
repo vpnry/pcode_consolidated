@@ -7,10 +7,10 @@ const ignore = require('ignore');
  * Load .gitignore from a directory and return an ignore instance.
  * Returns null if no .gitignore exists.
  */
-function loadGitignore(dirPath) {
+async function loadGitignore(dirPath) {
   const gitignorePath = path.join(dirPath, '.gitignore');
   try {
-    const content = fs.readFileSync(gitignorePath, 'utf-8');
+    const content = await fs.readFile(gitignorePath, 'utf-8');
     const ig = ignore().add(content);
     return ig;
   } catch {
@@ -51,7 +51,7 @@ function activate(context) {
         const outputPath = path.join(folderPath, 'pCode_Consolidated.md');
 
         // Load .gitignore from the root folder
-        const gitignoreFilter = loadGitignore(folderPath);
+        const gitignoreFilter = await loadGitignore(folderPath);
 
         // Show progress notification for scanning
         let scanCancelled = false;
@@ -162,7 +162,7 @@ function activate(context) {
             await fs.writeFile(outputPath, lines.join('\n'), 'utf-8');
 
             // Reveal and open the file
-            const doc = await vscode.workspace.openTextDocument(outputPath);
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(outputPath));
             await vscode.window.showTextDocument(doc);
 
             vscode.window.showInformationMessage(
@@ -225,6 +225,7 @@ async function showFilePicker(allFiles, folderPath) {
 
   return new Promise((resolve) => {
     const quickPick = vscode.window.createQuickPick();
+    let settled = false;
     quickPick.canSelectMany = true;
     quickPick.title = 'Select files to include in the report';
     quickPick.placeholder = 'Uncheck files or folders to exclude them from the report';
@@ -240,6 +241,8 @@ async function showFilePicker(allFiles, folderPath) {
     });
 
     quickPick.onDidAccept(() => {
+      if (settled) return;
+      settled = true;
       const selected = quickPick.selectedItems
         .filter((i) => fileItemToPath.has(i))
         .map((i) => fileItemToPath.get(i));
@@ -248,6 +251,8 @@ async function showFilePicker(allFiles, folderPath) {
     });
 
     quickPick.onDidHide(() => {
+      if (settled) return;
+      settled = true;
       resolve(null);
       quickPick.dispose();
     });
@@ -283,21 +288,31 @@ async function collectFiles(
     return;
   }
 
-  // Normalise exclude dirs to lowercase for case-insensitive comparison
+  // Normalise exclude dirs and extensions to lowercase for case-insensitive comparison
   const excludeLower = excludeDirs.map((d) => d.toLowerCase());
+  const sourceExtSet =
+    sourceExts instanceof Set
+      ? sourceExts
+      : new Set(sourceExts.map((e) => e.toLowerCase()));
+  const namedFileSet =
+    namedFiles instanceof Set ? namedFiles : new Set(namedFiles);
 
   for (const entry of entries) {
     if (token.isCancellationRequested) return;
 
     const fullPath = path.join(dirPath, entry.name);
     const relativePath = path.relative(rootPath, fullPath);
-
-    // Check if the entry matches .gitignore patterns
-    if (gitignoreFilter && gitignoreFilter.ignores(relativePath)) {
-      continue;
-    }
+    const posixRelativePath = relativePath.split(path.sep).join('/');
 
     if (entry.isDirectory()) {
+      if (
+        gitignoreFilter &&
+        (gitignoreFilter.ignores(`${posixRelativePath}/`) ||
+          gitignoreFilter.ignores(posixRelativePath))
+      ) {
+        continue;
+      }
+
       // Skip any directory whose name starts with "." (dot)
       if (entry.name.startsWith('.')) continue;
 
@@ -308,8 +323,8 @@ async function collectFiles(
 
       await collectFiles(
         fullPath,
-        sourceExts,
-        namedFiles,
+        sourceExtSet,
+        namedFileSet,
         excludeDirs,
         maxSizeBytes,
         result,
@@ -318,6 +333,10 @@ async function collectFiles(
         gitignoreFilter
       );
     } else if (entry.isFile()) {
+      if (gitignoreFilter && gitignoreFilter.ignores(posixRelativePath)) {
+        continue;
+      }
+
       // Check size
       try {
         const stat = await fs.stat(fullPath);
@@ -333,7 +352,7 @@ async function collectFiles(
       const baseName = entry.name;
 
       // Match by extension or exact filename
-      if (sourceExts.includes(ext) || namedFiles.includes(baseName)) {
+      if (sourceExtSet.has(ext) || namedFileSet.has(baseName)) {
         result.push(fullPath);
       }
     }

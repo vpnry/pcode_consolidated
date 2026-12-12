@@ -1,6 +1,6 @@
 # Consolidated Code Report
 
-A VS Code extension that generates a consolidated Markdown report of all source code files in a folder — each file preceded by a `# // filename.ext` comment header so you can feed the entire report to an AI for analysis.
+A VS Code & Antigravity IDE extension that generates a consolidated Markdown report of all source code files in a folder — each file preceded by a `# // filename.ext` comment header so you can feed the entire report to an AI for analysis.
 
 ---
 
@@ -20,26 +20,47 @@ A VS Code extension that generates a consolidated Markdown report of all source 
 ### Option 1 — Symlink (fastest)
 
 ```bash
-# From this extension's root directory (where package.json lives):
-ln -sf "$(pwd)" ~/.vscode/extensions/pcode-consolidated
+# VS Code:
+npm run install:vscode
+
+# Antigravity IDE (uses ~/.antigravity-ide/extensions/, whereas older Antigravity builds used ~/.antigravity/extensions/):
+npm run install:antigravity
+
+# Both:
+npm run install:all
 ```
 
-Then reload VS Code: `Cmd+Shift+P` → `Developer: Reload Window`.
+Or manually from this extension's root directory (where `package.json` lives):
+
+```bash
+ln -sf "$(pwd)" ~/.vscode/extensions/pcode-consolidated
+ln -sf "$(pwd)" ~/.antigravity-ide/extensions/pcode-consolidated
+```
+
+Then reload VS Code or Antigravity IDE: `Cmd+Shift+P` → `Developer: Reload Window`.
 
 ### Option 2 — VSIX package (portable)
 
 1. **Package the extension:**
    ```bash
    cd /path/to/pcode-consolidated
-   npx vsce package --no-dependencies
+   npm run package
    ```
+   (Uses `npx @vscode/vsce package` without `--no-dependencies` so the `ignore` dependency is included.)
    This creates `pcode-consolidated-1.0.0.vsix`.
 
-2. **Install in VS Code:**
-   - `Cmd+Shift+X` to open the Extensions panel
-   - Click the `···` (More Actions) button at the top
-   - Select **Install from VSIX...**
-   - Pick the `.vsix` file
+2. **Install in VS Code or Antigravity IDE:**
+   - Via CLI:
+     ```bash
+     agy-ide --install-extension pcode-consolidated-1.0.0.vsix
+     # or for VS Code:
+     code --install-extension pcode-consolidated-1.0.0.vsix
+     ```
+   - Or via UI:
+     - `Cmd+Shift+X` to open the Extensions panel
+     - Click the `···` (More Actions) button at the top
+     - Select **Install from VSIX...**
+     - Pick the `.vsix` file
 
 3. **Reload:** `Cmd+Shift+P` → `Developer: Reload Window`
 
@@ -47,9 +68,11 @@ Then reload VS Code: `Cmd+Shift+P` → `Developer: Reload Window`.
 
 ```bash
 cp -r /path/to/pcode-consolidated ~/.vscode/extensions/pcode-consolidated
+# and/or for Antigravity IDE:
+cp -r /path/to/pcode-consolidated ~/.antigravity-ide/extensions/pcode-consolidated
 ```
 
-Then reload VS Code.
+Then reload VS Code / Antigravity IDE.
 
 ---
 
@@ -170,7 +193,7 @@ To add `.tex`, `.graphql`, and `.proto` files, and exclude a `vendor` directory:
 | Problem | Solution |
 |---|---|
 | **Menu item doesn't appear** | Make sure you right-click a **folder** in the Explorer panel, not a file |
-| **Command not found** | Run `Developer: Reload Window` after installing |
+| **Command not found** | Run `Developer: Reload Window` after installing. For Antigravity IDE, ensure the extension is in `~/.antigravity-ide/extensions/` (not `~/.antigravity/extensions/`). |
 | **"No source code files found"** | Check the folder contains files with extensions in the default list (`.js`, `.ts`, `.py`, etc.) |
 | **Report is missing certain files** | Add the file extensions or filenames in VS Code Settings → `pcode-consolidated.extensions` or `pcode-consolidated.includeNamedFiles` |
 | **Report includes unwanted files** | Add the directory name to `pcode-consolidated.excludeDirectories` |
@@ -181,7 +204,7 @@ To add `.tex`, `.graphql`, and `.proto` files, and exclude a `vendor` directory:
 
 ## Requirements
 
-- **VS Code** 1.80 or later
+- **VS Code** 1.80 or later, or **Antigravity IDE**
 - **Node.js** (only needed if packaging with `vsce` — not required for normal use)
 
 ---

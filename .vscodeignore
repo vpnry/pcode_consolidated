@@ -2,6 +2,7 @@
 .vscode-test/**
 .gitignore
 .gitattributes
-node_modules/
+node_modules/@types/**
+.DS_Store
 **/*.vsix
 **/*.zip

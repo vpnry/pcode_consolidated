@@ -16,9 +16,12 @@
     "code report",
     "AI",
     "code gather",
-    "context"
+    "context",
+    "antigravity"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onCommand:pcode-consolidated.generate"
+  ],
   "main": "./extension.js",
   "contributes": {
     "commands": [
@@ -160,7 +163,9 @@
             "temp",
             "logs",
             ".vscode",
-            ".vscode-test"
+            ".vscode-test",
+            ".antigravity",
+            ".antigravity-ide"
           ],
           "description": "Directory names to exclude from the scan."
         },
@@ -174,7 +179,10 @@
   },
   "scripts": {
     "lint": "echo 'No linter configured yet'",
-    "package": "vsce package --no-dependencies",
+    "package": "npx @vscode/vsce package",
+    "install:vscode": "mkdir -p ~/.vscode/extensions && ln -sfn \"$PWD\" ~/.vscode/extensions/pcode-consolidated",
+    "install:antigravity": "mkdir -p ~/.antigravity-ide/extensions && ln -sfn \"$PWD\" ~/.antigravity-ide/extensions/pcode-consolidated",
+    "install:all": "npm run install:vscode && npm run install:antigravity",
     "vscode:prepublish": "echo 'Ready'"
   },
   "devDependencies": {
